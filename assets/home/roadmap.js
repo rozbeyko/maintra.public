@@ -52,7 +52,7 @@ async function main() {
     // the SVG map stays out of sight while the mountains load
     document.documentElement.classList.add('rm-3d');
     try {
-      const { road3d } = await import('./roadmap3d.js?v=27426bfb');
+      const { road3d } = await import('./roadmap3d.js?v=946fd84f');
       view = road3d(ctx);
     } catch (e) {
       console.warn('roadmap: no 3D, the map instead', e);

@@ -31,7 +31,7 @@ export function road3d({ stage, data, stops, onPin }) {
   let seed = 7;
   const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
   const hills = data.peaks.map(([x, z, r]) => ({ x, z, R: r * 1.75, A: r * 1.05 + (1 - z / H) * 280, ph: rnd() * 6 }));
-  for (let k = 0; k < 9; k++) hills.push({ x: -250 + k * 360 + rnd() * 120, z: -520 - rnd() * 360, R: 520 + rnd() * 240, A: 760 + rnd() * 380, ph: rnd() * 6 });
+  for (let k = 0; k < 9; k++) hills.push({ x: -250 + k * 360 + rnd() * 120, z: -520 - rnd() * 360, R: 520 + rnd() * 240, A: 420 + rnd() * 260, ph: rnd() * 6 });
   for (let k = 0; k < 8; k++) hills.push({ x: -620 - rnd() * 200, z: 200 + k * 420, R: 420 + rnd() * 200, A: 320 + (1 - k / 8) * 420, ph: rnd() * 6 });
   for (let k = 0; k < 8; k++) hills.push({ x: W + 620 + rnd() * 200, z: 200 + k * 420, R: 420 + rnd() * 200, A: 320 + (1 - k / 8) * 420, ph: rnd() * 6 });
   for (let k = 0; k < 7; k++) hills.push({ x: -200 + k * 450, z: H + 560 + rnd() * 200, R: 460, A: 160 + rnd() * 120, ph: rnd() * 6 });
@@ -160,9 +160,21 @@ export function road3d({ stage, data, stops, onPin }) {
     const k = /color\(srgb/.test(getComputedStyle(probe).color) ? 1 : 1 / 255;
     return new THREE.Vector3(+m[0] * k, +m[1] * k, +m[2] * k);
   };
+  // Fog by range: clear up to uFogN, gone by uFogF, so the land past the map
+  // fades out instead of standing up as a wall. And the headlights: a warm cone from the car's
+  // nose, painted on whatever it falls on, the road and the slopes beside it.
   const FOG = `
-    uniform vec3 uFog; uniform float uFogD; varying float vDepth;
-    vec3 fogged(vec3 c) { return mix(c, uFog, 1.0 - exp(-pow(vDepth * uFogD, 2.0))); }`;
+    uniform vec3 uFog; uniform float uFogN, uFogF; varying float vDepth;
+    uniform vec3 uCar, uDir, uBeamCol; uniform float uBeam;
+    vec3 fogged(vec3 c) { return mix(c, uFog, smoothstep(uFogN, uFogF, vDepth)); }
+    vec3 beam(vec3 c, vec3 p) {
+      vec3 d = p - uCar; float a = dot(d, uDir);
+      if (a <= 0.0) return c;
+      float lat = length(d - uDir * a);
+      float cone = 1.0 - smoothstep(a * 0.2 + 6.0, a * 0.42 + 14.0, lat);
+      float reach = smoothstep(4.0, 22.0, a) * (1.0 - smoothstep(70.0, 300.0, a));
+      return c + uBeamCol * uBeam * cone * reach;
+    }`;
   const VERT = `
     varying vec3 vW; varying vec3 vN; varying float vDepth; attribute float aS; varying float vS;
     void main() {
@@ -171,7 +183,15 @@ export function road3d({ stage, data, stops, onPin }) {
       vec4 mv = viewMatrix * w; vDepth = -mv.z;
       gl_Position = projectionMatrix * mv;
     }`;
-  const common = { uFog: { value: new THREE.Vector3() }, uFogD: { value: 0.0004 } };
+  const common = {
+    uFog: { value: new THREE.Vector3() },
+    uFogN: { value: 1000 },
+    uFogF: { value: 3000 },
+    uCar: { value: new THREE.Vector3(0, -1e5, 0) },
+    uDir: { value: new THREE.Vector3(0, 0, -1) },
+    uBeamCol: { value: new THREE.Vector3(1, 0.8, 0.3) },
+    uBeam: { value: 0.5 },
+  };
   const terrainMat = new THREE.ShaderMaterial({
     uniforms: { ...common, uGround: { value: new THREE.Vector3() }, uHi: { value: new THREE.Vector3() }, uLine: { value: new THREE.Vector3() }, uIx: { value: new THREE.Vector3() }, uMaxH: { value: maxH * 0.85 }, uAmb: { value: 0.42 } },
     vertexShader: VERT.replace('attribute float aS;', 'float aS = 0.0;'),
@@ -189,6 +209,7 @@ export function road3d({ stage, data, stops, onPin }) {
         float crowd = clamp(1.6 - fw * 2.6, 0.0, 1.0);
         c = mix(c, uLine, line * 0.6 * crowd);
         c = mix(c, uIx, ix * 0.85 * clamp(1.6 - fw5 * 9.0, 0.0, 1.0));
+        c = beam(c, vW);
         gl_FragColor = vec4(fogged(c), 1.0);
       }`,
   });
@@ -197,11 +218,12 @@ export function road3d({ stage, data, stops, onPin }) {
       uniforms: { ...common, uColor: { value: new THREE.Vector3() }, uGold: { value: new THREE.Vector3() }, uDriven: { value: 0 } },
       vertexShader: VERT,
       fragmentShader: `
-        uniform vec3 uColor, uGold; uniform float uDriven; varying float vS;
+        uniform vec3 uColor, uGold; uniform float uDriven; varying float vS; varying vec3 vW;
         ${FOG}
         void main() {
           vec3 c = uColor;
           ${extra}
+          c = beam(c, vW);
           gl_FragColor = vec4(fogged(c), 1.0);
         }`,
     });
@@ -267,6 +289,15 @@ export function road3d({ stage, data, stops, onPin }) {
   const carDark = new THREE.MeshLambertMaterial();
   const carInk = new THREE.LineBasicMaterial();
   const carTail = new THREE.MeshBasicMaterial();
+  const beamMat = new THREE.ShaderMaterial({
+    uniforms: { uCol: { value: new THREE.Vector3(1, 0.8, 0.3) } },
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform vec3 uCol; varying vec2 vUv; void main() { gl_FragColor = vec4(uCol, pow(vUv.y, 2.2) * 0.32); }',
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+  });
   const { car, wheels } = pajero();
   scene.add(car);
   scene.add(new THREE.HemisphereLight(0xffffff, 0x404040, 1.6));
@@ -314,7 +345,13 @@ export function road3d({ stage, data, stops, onPin }) {
     for (const z of [-5.2, 5.2]) add(new THREE.BoxGeometry(16, 0.6, 0.6), carDark, -5.4, 16.3, z);
     for (const x of [-12, -5.4, 1.2]) add(new THREE.BoxGeometry(0.6, 0.6, 11), carDark, x, 16.3, 0);
     for (const z of [-4.6, 4.6]) {
-      add(new THREE.BoxGeometry(0.6, 1.4, 2.6), onMat, 15.7, 8.3, z);
+      add(new THREE.BoxGeometry(0.8, 1.8, 3), onMat, 15.7, 8.3, z);
+      // the beam: a cone of light, brightest at the lamp, gone by its far end
+      const beamGeo = new THREE.ConeGeometry(16, 110, 24, 1, true).rotateZ(Math.PI / 2);
+      beamGeo.translate(15.9 + 55, 7.6, z);
+      const b = new THREE.Mesh(beamGeo, beamMat);
+      b.renderOrder = 3;
+      inner.add(b);
       add(new THREE.BoxGeometry(0.6, 2.2, 1.6), carTail, -15.95, 10, z * 1.2);
     }
     box.scale.setScalar(1.5);
@@ -372,6 +409,9 @@ export function road3d({ stage, data, stops, onPin }) {
     asphaltMat.uniforms.uColor.value.copy(token('--rm-road'));
     lineMat.uniforms.uColor.value.copy(token('--rm-dash'));
     lineMat.uniforms.uGold.value.copy(token('--accent'));
+    common.uBeamCol.value.copy(token('--accent'));
+    common.uBeam.value = parseFloat(getComputedStyle(stage).getPropertyValue('--rm-beam')) || 0.5;
+    beamMat.uniforms.uCol.value.copy(token('--accent'));
     const srgb = (v) => new THREE.Color().setRGB(v.x, v.y, v.z, THREE.SRGBColorSpace);
     pinMat.color.copy(srgb(token('--rm-pin')));
     carBody.color.copy(srgb(token('--rm-car')));
@@ -412,14 +452,17 @@ export function road3d({ stage, data, stops, onPin }) {
   const pose = (st) => {
     const ph = phone();
     const view = { fx: ph ? 0.5 : 0.6, fy: ph ? 0.36 : 0.5 };
-    const overLook = new THREE.Vector3(0, 480, -300);
+    const overLook = new THREE.Vector3(ph ? -80 : 0, 480, -300);
     const over = {
       look: overLook,
-      pos: overLook.clone().add(ph ? new THREE.Vector3(500, 2900, 4900) : new THREE.Vector3(600, 2000, 3700)),
+      pos: overLook.clone().add(ph ? new THREE.Vector3(260, 4800, 3700) : new THREE.Vector3(600, 2000, 3700)),
       fx: 0.5,
       fy: 0.5,
     };
-    if (st.kind === 'over') return { ...over, f: null, fog: 0.00009 };
+    // on the whole map the fog starts just past its far side
+    const overFog = over.pos.distanceTo(over.look) + 500;
+    const overFar = overFog + 2200;
+    if (st.kind === 'over') return { ...over, f: null, fog: overFog, fogF: overFar };
     const at = (f, lift) => {
       const base = heading(f);
       // aimed past the car, up the road, so the slopes ahead are in the frame
@@ -436,7 +479,7 @@ export function road3d({ stage, data, stops, onPin }) {
       return { look, pos: look.clone().addScaledVector(base, -D * 0.5).addScaledVector(up, Hh * 3.5) };
     };
     // fog thickens as the road climbs into the last stage
-    const fogAt = (f) => 0.00026 + 0.0006 * smoothstep(0.8, 1, f);
+    const fogAt = (f) => (ph ? 1300 : 1050) - 600 * smoothstep(0.8, 1, f);
     if (st.kind === 'intro') {
       const a = at(stops[0].f, 0);
       const g = st.g;
@@ -446,11 +489,12 @@ export function road3d({ stage, data, stops, onPin }) {
         fx: 0.5 + (view.fx - 0.5) * g,
         fy: 0.5 + (view.fy - 0.5) * g,
         f: st.f,
-        fog: 0.00009 + (fogAt(0) - 0.00009) * g,
+        fog: overFog + (fogAt(0) - overFog) * g,
+        fogF: overFar + (fogAt(0) * 2.8 - overFar) * g,
       };
     }
     const a = at(st.f, st.lift);
-    return { ...a, ...view, f: st.f, fog: fogAt(st.f) };
+    return { ...a, ...view, f: st.f, fog: fogAt(st.f), fogF: fogAt(st.f) * 2.8 };
   };
 
   let w = 0;
@@ -508,12 +552,16 @@ export function road3d({ stage, data, stops, onPin }) {
     camera.position.copy(cur.pos);
     camera.lookAt(cur.look);
     camera.setViewOffset(w, h, (0.5 - cur.fx) * w, (0.5 - cur.fy) * h, w, h);
-    for (const m of [terrainMat, casingMat, asphaltMat, lineMat]) m.uniforms.uFogD.value = cur.fog;
+    common.uFogN.value = cur.fog;
+    common.uFogF.value = cur.fogF;
     lineMat.uniforms.uDriven.value = carF * LEN;
     const p = pointAt(carF);
     car.position.set(p.x, p.y + 1.2, p.z);
-    // nose along the road, climbing with it
-    car.lookAt(car.position.clone().add(pointAt(carF + 0.002).sub(pointAt(carF - 0.002))));
+    // nose along the road, climbing with it; the headlights go where it points
+    const ahead = pointAt(carF + 0.002).sub(pointAt(carF - 0.002)).normalize();
+    car.lookAt(car.position.clone().add(ahead));
+    common.uDir.value.copy(ahead);
+    common.uCar.value.copy(car.position).addScaledVector(ahead, 22).y += 8;
     for (const w of wheels) w.rotation.z = (-carF * LEN) / 4;
     car.visible = target.f !== null;
     renderer.render(scene, camera);
@@ -530,9 +578,9 @@ export function road3d({ stage, data, stops, onPin }) {
       cur[k].lerp(t[k], a);
       if (cur[k].distanceToSquared(t[k]) > 0.04) moving = true;
     }
-    for (const k of ['fx', 'fy', 'fog']) {
+    for (const k of ['fx', 'fy', 'fog', 'fogF']) {
       cur[k] += (t[k] - cur[k]) * a;
-      if (Math.abs(t[k] - cur[k]) > (k === 'fog' ? 1e-7 : 0.0005)) moving = true;
+      if (Math.abs(t[k] - cur[k]) > (k[0] === 'f' && k.length > 2 ? 0.5 : 0.0005)) moving = true;
     }
     if (t.f !== null) {
       carF += (t.f - carF) * a;
@@ -557,7 +605,7 @@ export function road3d({ stage, data, stops, onPin }) {
     set(st, jump) {
       target = pose(st);
       if (!cur || jump) {
-        cur = { pos: target.pos.clone(), look: target.look.clone(), fx: target.fx, fy: target.fy, fog: target.fog };
+        cur = { pos: target.pos.clone(), look: target.look.clone(), fx: target.fx, fy: target.fy, fog: target.fog, fogF: target.fogF };
         if (target.f !== null) carF = target.f;
         dirty = true;
       }
