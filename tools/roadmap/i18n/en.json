@@ -1,0 +1,78 @@
+{
+  "title": "Roadmap",
+  "desc": "Where Maintra goes after 2.0: what comes next, what is planned, and what is still being explored. A road up a mountain, one milestone at a time.",
+  "lede": "Where Maintra goes after 2.0. The road climbs: the closer a milestone, the surer it is. Nothing here has a date until it is ready.",
+  "ui": {
+    "map": "The road map",
+    "hint": "Scroll to drive",
+    "skip": "Skip to the full list",
+    "overview": "Whole map",
+    "back": "Back to the road",
+    "prev": "Previous milestone",
+    "next": "Next milestone",
+    "list": "Everything on the road",
+    "of": "of",
+    "idea": "Idea"
+  },
+  "start": {
+    "chip": "You are here",
+    "title": "Maintra 2.0",
+    "body": "Out since November 2026: the new garage, offline maps that count your kilometres, lending, sharing and selling a car with its history, eleven languages. The road goes on from here.",
+    "link": "What is new in 2.0"
+  },
+  "end": {
+    "chip": "The summit",
+    "title": "The top isn't fixed",
+    "body": "Something missing from this road? Tell me what you would want next. I read every message, and a good few of these milestones started as one.",
+    "link": "Write to me"
+  },
+  "stages": [
+    {
+      "id": "next",
+      "name": "Next up",
+      "note": "Being built now. The closest bends of the road.",
+      "items": [
+        { "id": "obd", "title": "Straight from the car", "body": "Plug an OBD scanner in and Maintra reads the odometer, error codes and live data on its own. Bluetooth and Wi-Fi adapters first, other ways to talk to the car after." },
+        { "id": "mechanic", "title": "A link for your mechanic", "body": "Send the garage a link: they see the car's history and add the work they did, without installing anything. The record lands in your book." },
+        { "id": "fines", "title": "Fines, automatically", "body": "Traffic fines found by your plate and added to the car's costs on their own, with the date they are due. Country by country, where the data is open." },
+        { "id": "themes", "title": "More themes and frames", "body": "New themes for the whole app and new polaroid frames for the garage, so the car looks the way you see it." },
+        { "id": "languages", "title": "Our neighbours' languages", "body": "Georgian, Armenian, Azerbaijani, Kazakh, Uzbek, Lithuanian, Latvian, Estonian, Romanian and more from the region. Not Russian." }
+      ]
+    },
+    {
+      "id": "planned",
+      "name": "Planned",
+      "note": "Decided, drawn, waiting their turn.",
+      "items": [
+        { "id": "beyond-cars", "title": "Not only cars", "body": "Generators, boats, jet skis, tractors, lawn mowers: anything with an engine and a service schedule. Engine hours instead of kilometres where that is how it is counted." },
+        { "id": "head-unit", "title": "On the car's screen", "body": "Maintra on the head unit: Android Auto, CarPlay and Android head units. What is due, the next service and the trip, right where you are already looking." },
+        { "id": "duo", "title": "iPhone Duo", "body": "Layouts for the two-screen iPhone: the garage on one side, the open record on the other." },
+        { "id": "desktop", "title": "On a big screen", "body": "A desktop version for the long evenings: a whole year of records at a glance, export and printing, and a real keyboard for the paperwork." },
+        { "id": "manuals", "title": "A free manual library", "body": "Service manuals, fluids and torque specs for your exact car, free, and growing with every car added to it." }
+      ]
+    },
+    {
+      "id": "further",
+      "name": "Further up",
+      "note": "Big climbs. Worked on, but not promised yet.",
+      "items": [
+        { "id": "reader", "title": "Our own reader", "body": "A small adapter of our own, like an OBD dongle but made for Maintra: plug it in once, and the car keeps its own book." },
+        { "id": "diagnosis", "title": "Diagnosis by sound and photo", "body": "Record the noise or photograph the part and get a careful answer: what it most likely is, how sure, what to check first. It ships only when it is accurate, not a guess." },
+        { "id": "shops", "title": "Into the garage's own system", "body": "Connections with the CRM and ERP systems service shops already use, so their work order lands in your book without anyone typing it twice." },
+        { "id": "mobile-service", "title": "A mechanic who comes to you", "body": "Maintra's own mobile service, booked like a ride: the plan knows what is due, a mechanic nearby takes the job and comes to the car." }
+      ]
+    },
+    {
+      "id": "ideas",
+      "name": "In the fog",
+      "note": "Ideas being weighed. Some will become road, some won't.",
+      "items": [
+        { "id": "recalls", "title": "Recall alerts", "body": "Maintra checks your VIN against manufacturer recalls and tells you when one is open for your car." },
+        { "id": "forecast", "title": "What next year costs", "body": "From the plan and your history, the next twelve months month by month, so the big jobs don't come as a surprise." },
+        { "id": "weather", "title": "Reminders by the weather", "body": "Winter tyres when the nights turn cold where you live, not on a fixed date." },
+        { "id": "verified", "title": "A history a buyer can check", "body": "When you sell, a report with a QR code the buyer can verify: real dates, real receipts, nothing edited afterwards." },
+        { "id": "fleet", "title": "For small fleets", "body": "Several cars and drivers under one owner: a delivery van, a family's three cars, a small taxi company." }
+      ]
+    }
+  ]
+}

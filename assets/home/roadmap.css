@@ -1,0 +1,193 @@
+/* The roadmap's drive (roadmap.html, tools/genroadmap.mjs): a topographic map with a road up it,
+ * driven by scrolling (roadmap.js). Loaded with site.css; the colours are the site's tokens, so
+ * both themes work.
+ *
+ * Without JavaScript, or with reduced motion, the map is a still picture of the whole road and
+ * the list under it carries the words. With it (html.rm-live) the section grows tall, the stage
+ * sticks to the screen and the camera moves.
+ */
+
+:root {
+  --rm-ground: #0E0E0C;
+  --rm-grid: rgba(255, 255, 255, .025);
+  --rm-topo: rgba(236, 228, 214, .09);
+  --rm-topo-ix: rgba(236, 228, 214, .17);
+  --rm-hi: #3B372C;
+  --rm-peak: #6A665E;
+  --rm-casing: #050504;
+  --rm-road: #1F1E1B;
+  --rm-dash: #4A463F;
+  --rm-fog: #0B0B0A;
+  --rm-pin: #ECE4D6;
+  --rm-pin-ink: #0B0B0A;
+  --rm-sign: rgba(21, 21, 19, .94);
+}
+:root[data-theme='light'] {
+  --rm-ground: #F1EDE5;
+  --rm-grid: rgba(27, 26, 23, .04);
+  --rm-topo: rgba(27, 26, 23, .11);
+  --rm-topo-ix: rgba(27, 26, 23, .21);
+  --rm-hi: #D3CAB8;
+  --rm-peak: #8C867C;
+  --rm-casing: #CFC8BB;
+  --rm-road: #FBFAF7;
+  --rm-dash: #B5AD9F;
+  --rm-fog: #EEEAE2;
+  --rm-pin: #1B1A17;
+  --rm-pin-ink: #F8F6F1;
+  --rm-sign: rgba(248, 246, 241, .96);
+}
+
+/* --------------------------------------------------------------- the stage */
+.rm-drive { position: relative; margin: 0 calc(-1 * var(--gutter)) clamp(40px, 8vh, 120px); }
+.rm-stage { position: relative; height: clamp(420px, 70svh, 900px); overflow: hidden; background: var(--rm-ground); box-shadow: inset 0 1px 0 var(--hair), inset 0 -1px 0 var(--hair); }
+html.rm-live .rm-stage { position: sticky; top: 0; height: 100svh; }
+.rm-svg { display: block; width: 100%; height: 100%; user-select: none; -webkit-user-select: none; }
+
+.rm-ground { fill: var(--rm-ground); }
+.rm-grid path { stroke: var(--rm-grid); stroke-width: 1; vector-effect: non-scaling-stroke; }
+/* every ring a shade further from the ground than the one below it: height as relief.
+   Opaque, one layer per level (the generator draws them lowest first). */
+.rm-topo path { fill: color-mix(in srgb, var(--rm-hi) calc(var(--l) * 6.5%), var(--rm-ground)); stroke: var(--rm-topo); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.rm-topo path.ix { stroke: var(--rm-topo-ix); stroke-width: 1.4; }
+.rm-peaks path { fill: var(--rm-peak); }
+.rm-peaks text { font: 600 15px/1 var(--display); font-stretch: 78%; letter-spacing: .12em; fill: var(--rm-peak); text-anchor: middle; }
+.rm-road path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.rm-road .casing { stroke: var(--rm-casing); stroke-width: 34; }
+.rm-road .asphalt { stroke: var(--rm-road); stroke-width: 26; }
+.rm-road .dash { stroke: var(--rm-dash); stroke-width: 2.4; stroke-dasharray: 18 16; stroke-linecap: butt; }
+.rm-road .driven { stroke: var(--accent); stroke-width: 5; opacity: 0; }
+html.rm-live .rm-road .driven { opacity: 1; }
+.rm-road .line { stroke: none; }
+/* the fog: over the screen, not the map, thickening as the camera climbs into the last stage */
+.rm-mist { position: absolute; inset: 0; z-index: 1; pointer-events: none; opacity: 0; background: radial-gradient(120% 90% at 55% 45%, transparent 35%, var(--rm-fog) 100%), linear-gradient(to bottom, var(--rm-fog), transparent 45%); }
+
+/* the stops: an octagon with its number, and a sign with its name. Sized for the close-up by
+   --k (world units per screen pixel there), set by roadmap.js. */
+.rm-svg { --k: 1; }
+.rm-pin { cursor: pointer; }
+.rm-pin .pz { transform: scale(var(--k)); transition: transform .35s var(--ease); }
+.rm-pin .oct { fill: var(--rm-pin); stroke: var(--rm-ground); stroke-width: 3; transition: fill .25s; }
+.rm-pin .num { font: 700 11px/1 var(--display); font-stretch: 78%; letter-spacing: .04em; fill: var(--rm-pin-ink); text-anchor: middle; dominant-baseline: central; }
+.rm-pin .sign rect { fill: var(--rm-sign); stroke: var(--hair); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.rm-pin .sign text { font: italic 800 15px/1 var(--display); font-stretch: 78%; text-transform: uppercase; letter-spacing: .02em; fill: var(--text); dominant-baseline: central; }
+.rm-pin .sign { transition: opacity .3s; }
+.rm-pin:hover .oct, .rm-pin:focus-visible .oct { fill: var(--accent); }
+.rm-pin.on .oct { fill: var(--accent); }
+.rm-pin.on .num { fill: #0B0B0A; }
+.rm-pin.on .pz { transform: scale(calc(var(--k) * 1.25)); }
+.rm-pin.on .ring { opacity: 1; animation: rmRing 1.8s ease-out infinite; }
+.rm-pin .ring { fill: none; stroke: var(--accent); stroke-width: 2; opacity: 0; transform-box: fill-box; transform-origin: center; }
+.rm-pin.ideas .oct { fill: none; stroke: var(--rm-pin); stroke-width: 2; stroke-dasharray: 4 3; }
+.rm-pin.ideas .num { fill: var(--rm-pin); }
+.rm-pin.ideas.on .oct { fill: var(--accent); stroke: var(--rm-ground); stroke-dasharray: none; }
+.rm-pin.ideas.on .num { fill: #0B0B0A; }
+.rm-pin.start .oct, .rm-pin.end .oct { fill: var(--accent); }
+.rm-pin.start .num, .rm-pin.end .num { fill: #0B0B0A; }
+@keyframes rmRing { from { transform: scale(.8); opacity: .9; } to { transform: scale(2.2); opacity: 0; } }
+/* from far away the names are too small to read: the numbers stay */
+.rm-svg.far .rm-pin .sign { opacity: 0; }
+.rm-svg.far .rm-pin .pz { transform: scale(calc(var(--k) * 2.6)); }
+.rm-svg.far .rm-peaks { opacity: 0; }
+
+.rm-car circle { fill: var(--accent); opacity: .18; }
+.rm-car path { fill: var(--accent); }
+.rm-car { opacity: 0; transition: opacity .3s; }
+html.rm-live .rm-car { opacity: 1; }
+.rm-svg.far .rm-car { opacity: 0; }
+
+/* ------------------------------------------------------------------ the card */
+.rm-card, .rm-hud, .rm-rail, .rm-hint { display: none; }
+html.rm-live .rm-card, html.rm-live .rm-hud, html.rm-live .rm-rail, html.rm-live .rm-hint { display: flex; }
+
+.rm-card {
+  position: absolute;
+  z-index: 2;
+  inset-inline-start: var(--gutter);
+  bottom: clamp(18px, 5vh, 64px);
+  width: min(460px, calc(100% - 2 * var(--gutter)));
+  flex-direction: column;
+  gap: 10px;
+  padding: 22px 24px 18px;
+  background: var(--plate);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  backdrop-filter: blur(18px) saturate(150%);
+  box-shadow: inset 0 0 0 1px var(--hair), 0 24px 60px var(--drop);
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% 100%, 0 100%, 0 var(--cut));
+  transition: opacity .35s, transform .35s var(--ease);
+}
+.rm-card.swap { opacity: 0; transform: translateY(8px); }
+.rm-card.away { opacity: 0; transform: translateY(16px); pointer-events: none; }
+.rm-meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; }
+.rm-chip { padding: 5px 9px 4px; font: 700 11px/1 var(--display); font-stretch: 78%; letter-spacing: .14em; text-transform: uppercase; color: var(--text); box-shadow: inset 0 0 0 1px var(--control); }
+.rm-card[data-stage='next'] .rm-chip, .rm-card[data-stage='start'] .rm-chip, .rm-card[data-stage='end'] .rm-chip { background: var(--accent); color: #0B0B0A; box-shadow: none; }
+.rm-card[data-stage='ideas'] .rm-chip { box-shadow: none; outline: 1px dashed var(--text2); outline-offset: -1px; color: var(--text2); }
+.rm-count { font: 600 12px/1 var(--display); font-stretch: 78%; letter-spacing: .14em; color: var(--muted); font-variant-numeric: tabular-nums; }
+.rm-title { margin: 4px 0 0; font: italic 800 clamp(26px, 1.6vw + 14px, 42px)/1 var(--display); font-stretch: 78%; text-transform: uppercase; color: var(--text); }
+:lang(ar) .rm-title, :lang(ja) .rm-title, :lang(ko) .rm-title, :lang(zh) .rm-title { font-style: normal; line-height: 1.15; }
+.rm-body { margin: 0; color: var(--text2); font-size: clamp(15px, .2vw + 13px, 18px); line-height: 1.55; }
+.rm-link { align-self: flex-start; color: var(--text); font-weight: 700; text-decoration: underline; text-decoration-color: var(--accent-line); text-decoration-thickness: 2px; text-underline-offset: .2em; }
+.rm-link[hidden] { display: none; }
+.rm-nav { display: flex; gap: 8px; margin-top: 6px; }
+.rm-nav button, .rm-over {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 14px;
+  border: 0;
+  background: var(--control);
+  color: var(--text);
+  font: 700 13px/1 var(--display);
+  font-stretch: 78%;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  cursor: pointer;
+  clip-path: polygon(8px 0, 100% 0, 100% 100%, 0 100%, 0 8px);
+  transition: background .2s, color .2s;
+}
+.rm-nav button:hover, .rm-over:hover { background: var(--text2); color: var(--bg); }
+.rm-nav button:focus-visible, .rm-over:focus-visible, .rm-skip:focus-visible { outline: none; background: var(--accent); color: #0B0B0A; }
+.rm-nav button:disabled { opacity: .35; cursor: default; background: var(--control); color: var(--text); }
+.rm-nav svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: square; }
+[dir='rtl'] .rm-nav svg { transform: scaleX(-1); }
+
+/* --------------------------------------------------------------- around it */
+.rm-hud { position: absolute; z-index: 2; top: calc(var(--nav) + 14px); inset-inline-end: var(--gutter); gap: 8px; }
+/* for the keyboard: seen only when it has focus */
+.rm-skip { position: absolute; z-index: 3; top: calc(var(--nav) + 14px); inset-inline-start: var(--gutter); padding: 12px 14px; background: var(--plate); color: var(--text); font-weight: 700; text-decoration: none; opacity: 0; pointer-events: none; }
+.rm-skip:focus { opacity: 1; pointer-events: auto; }
+
+/* the stages, as an altimeter on the side: the one you are in lights up */
+.rm-rail { position: absolute; z-index: 1; inset-inline-end: var(--gutter); top: 50%; transform: translateY(-50%); flex-direction: column-reverse; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.rm-rail li { position: relative; padding-inline-end: 16px; text-align: end; font: 600 12px/1.4 var(--display); font-stretch: 78%; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); transition: color .3s; }
+.rm-rail li::after { content: ''; position: absolute; inset-inline-end: 0; top: 50%; width: 8px; height: 8px; margin-top: -4px; background: currentColor; clip-path: polygon(29% 0, 71% 0, 100% 29%, 100% 71%, 71% 100%, 29% 100%, 0 71%, 0 29%); }
+.rm-rail li.on { color: var(--text); }
+.rm-rail li.on::after { background: var(--accent); }
+.rm-rail li.done { color: var(--text2); }
+
+.rm-hint { position: absolute; z-index: 1; left: 50%; bottom: 22px; transform: translateX(-50%); align-items: center; gap: 8px; margin: 0; font: 600 12px/1 var(--display); font-stretch: 78%; letter-spacing: .16em; text-transform: uppercase; color: var(--text2); transition: opacity .4s; pointer-events: none; }
+.rm-hint svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; animation: rmNudge 1.6s ease-in-out infinite; }
+.rm-hint.gone { opacity: 0; }
+@keyframes rmNudge { 50% { transform: translateY(4px); } }
+
+/* --------------------------------------------------------------- the list */
+.rm-list { counter-reset: none; }
+.doc-body .rm-list > li { margin-bottom: .9em; }
+
+/* ------------------------------------------------------------------ phones */
+@media (max-width: 760px) {
+  .rm-card { inset-inline: 10px; bottom: max(10px, env(safe-area-inset-bottom)); width: auto; padding: 18px 18px 14px; gap: 8px; }
+  .rm-title { font-size: 26px; }
+  .rm-body { font-size: 14.5px; line-height: 1.5; }
+  .rm-rail { display: none !important; }
+  .rm-hint { display: none !important; }
+  .rm-hud { top: calc(var(--nav) + 10px); }
+  .rm-over { height: 38px; }
+}
+@media (max-width: 1100px) { .rm-rail li span { display: none; } .rm-rail { gap: 14px; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .rm-pin .pz, .rm-card { transition: none; }
+  .rm-pin.on .ring, .rm-hint svg { animation: none; }
+}
