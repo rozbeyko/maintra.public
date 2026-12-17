@@ -23,6 +23,16 @@ import { join } from 'node:path';
 const SITE = process.argv[2] ?? '.';
 const read = (p) => readFileSync(join(SITE, p), 'utf8').replace(/\r\n/g, '\n');
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const hashOf = (p) => createHash('sha256').update(read(p)).digest('hex').slice(0, 8);
+// roadmap.js loads roadmap3d.js only where WebGL is there: stamp that import with the module's
+// hash first, so a new 3D view reaches a cached page (the homepage's modules do the same)
+{
+  const f = 'assets/home/roadmap.js';
+  const src = read(f);
+  const re = /import\('\.\/roadmap3d\.js(\?v=[0-9a-f]+)?'\)/;
+  if (!re.test(src)) throw new Error(`${f} no longer imports ./roadmap3d.js`);
+  writeFileSync(join(SITE, f), src.replace(re, `import('./roadmap3d.js?v=${hashOf('assets/home/roadmap3d.js')}')`), 'utf8');
+}
 const asset = (p) => `/${p}?v=${createHash('sha256').update(read(p)).digest('hex').slice(0, 8)}`;
 
 const codes = readdirSync(join(SITE, 'tools/roadmap/i18n'))
@@ -156,6 +166,9 @@ function page(code) {
     stops: all.map((s) => ({ ...s, href: s.href ? pageUrl(code, s.href) : undefined })),
     stages: d.stages.map((s) => ({ id: s.id, name: s.name })),
     ui: d.ui,
+    // the land for the 3D view: the road's points and the mountains, in map units
+    road: ROAD,
+    peaks: PEAKS,
   };
   // numbered on from stage to stage, as the pins on the map are
   let before = 0;
