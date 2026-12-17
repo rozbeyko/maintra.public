@@ -538,7 +538,10 @@ export function road3d({ stage, data, stops, onPin }) {
       if (v.z > 1 || Math.abs(v.x) > 1.2 || Math.abs(v.y) > 1.2) hidden = true;
       e.classList.toggle('hid', hidden);
       e.classList.toggle('far', d > 1500);
-      e.style.transform = `translate3d(${(((v.x + 1) / 2) * w).toFixed(1)}px, ${(((1 - v.y) / 2) * h).toFixed(1)}px, 0)`;
+      s.sx = ((v.x + 1) / 2) * w;
+      s.sy = ((1 - v.y) / 2) * h;
+      s.vis = !hidden;
+      e.style.transform = `translate3d(${s.sx.toFixed(1)}px, ${s.sy.toFixed(1)}px, 0)`;
     });
     for (const p of peaks) {
       v.copy(p.v);
@@ -610,6 +613,11 @@ export function road3d({ stage, data, stops, onPin }) {
         dirty = true;
       }
       kick();
+    },
+    // where a stop's label stands on the screen, for the tour's plate
+    screen(i) {
+      const s = stops[i];
+      return { x: s.sx ?? -1e4, y: s.sy ?? -1e4, visible: !!s.vis };
     },
     active(i) {
       labels.forEach((e, k) => e.classList.toggle('on', k === i));

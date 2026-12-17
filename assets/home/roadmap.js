@@ -52,7 +52,7 @@ async function main() {
     // the SVG map stays out of sight while the mountains load
     document.documentElement.classList.add('rm-3d');
     try {
-      const { road3d } = await import('./roadmap3d.js?v=946fd84f');
+      const { road3d } = await import('./roadmap3d.js?v=d94415f2');
       view = road3d(ctx);
     } catch (e) {
       console.warn('roadmap: no 3D, the map instead', e);
@@ -157,6 +157,84 @@ function drivePage({ stage, data, stops }, view) {
     }
   }
 
+  // ------------------------------------------------------------ the tour
+  // While the whole map is in view (before the drive, or by the button), the milestones are
+  // shown one by one where they stand: a plate tied to the point, with what it is, and a way to
+  // drive there. A tap on a point shows its plate at once; scrolling into the drive ends it.
+  const call = document.createElement('div');
+  call.className = 'rm-call';
+  call.setAttribute('aria-hidden', 'true');
+  call.innerHTML = '<i class="rm-stem"></i><div class="rm-plate"><p class="rm-meta"><span class="rm-chip"></span><span class="rm-count"></span></p><h3 class="rm-ctitle"></h3><p class="rm-cbody"></p><button class="rm-go" type="button"></button></div>';
+  stage.appendChild(call);
+  const plate = $('.rm-plate', call);
+  const stem = $('.rm-stem', call);
+  const goBtn = $('.rm-go', call);
+  goBtn.textContent = data.ui.drive;
+  goBtn.tabIndex = -1;
+  const EVERY = 3800;
+  let touring = false;
+  let tourI = 0;
+  let tourT = 0;
+  let tourRaf = 0;
+  function tourTo(i) {
+    tourI = i;
+    const s = stops[i];
+    call.classList.add('swap');
+    setTimeout(() => {
+      call.dataset.stage = s.stage;
+      $('.rm-chip', call).textContent = s.chip;
+      $('.rm-count', call).textContent = s.n ? `${String(s.n).padStart(2, '0')} ${data.ui.of} ${total}` : '';
+      $('.rm-ctitle', call).textContent = s.title;
+      $('.rm-cbody', call).textContent = s.body;
+      call.classList.remove('swap');
+    }, touring ? 180 : 0);
+    view.active(i);
+  }
+  const tick = () => {
+    clearTimeout(tourT);
+    tourT = setTimeout(() => {
+      tourTo((tourI + 1) % N);
+      tick();
+    }, EVERY);
+  };
+  // the plate above its point, or under it in the upper half; the stem from one to the other
+  const placeCall = () => {
+    tourRaf = touring ? requestAnimationFrame(placeCall) : 0;
+    const p = view.screen(tourI);
+    const sw = stage.clientWidth;
+    const sh = stage.clientHeight;
+    const pw = plate.offsetWidth;
+    const ph = plate.offsetHeight;
+    call.classList.toggle('off', !p.visible);
+    if (!p.visible) return;
+    const top0 = 64 + 64;
+    // on a phone the plate would cover the points around its own: it keeps to the edge away
+    // from its point instead, and the stem reaches across
+    const narrow = sw < 760;
+    const above = narrow ? p.y > sh * 0.5 : p.y - 40 - ph > top0;
+    const y = narrow ? (above ? top0 : sh - ph - 12) : above ? p.y - 40 - ph : p.y + 40;
+    const x = Math.max(12, Math.min(sw - pw - 12, p.x - pw / 2));
+    plate.style.transform = `translate3d(${x.toFixed(1)}px, ${Math.min(y, sh - ph - 12).toFixed(1)}px, 0)`;
+    const a = above ? y + ph : p.y + 18;
+    const b = above ? p.y - 18 : y;
+    stem.style.transform = `translate3d(${p.x.toFixed(1)}px, ${a.toFixed(1)}px, 0) scaleY(${Math.max(0, b - a).toFixed(1)})`;
+  };
+  function tour(on) {
+    if (on === touring) return;
+    touring = on;
+    call.classList.toggle('in', on);
+    goBtn.tabIndex = on ? 0 : -1;
+    if (on) {
+      tourTo(tourI);
+      tick();
+      if (!tourRaf) placeCall();
+    } else {
+      clearTimeout(tourT);
+      view.active(shown);
+    }
+  }
+  goBtn.addEventListener('click', () => go(tourI));
+
   let overAt = 0;
   const onScroll = () => {
     if (overview && Math.abs(scrollY - overAt) > 40) setOverview(false);
@@ -165,6 +243,7 @@ function drivePage({ stage, data, stops }, view) {
     view.set(st);
     show(st.active);
     hint.classList.toggle('gone', u > 0.15);
+    tour(overview || u < 0.1);
   };
   addEventListener('scroll', onScroll, { passive: true });
   addEventListener('resize', () => {
@@ -189,12 +268,19 @@ function drivePage({ stage, data, stops }, view) {
     const st = state(progress());
     view.set(st);
     show(st.active);
+    tour(on || progress() < 0.1);
   }
   over.addEventListener('click', () => setOverview(!overview));
 
   view.set(state(progress()), true);
   onScroll();
-  return go;
+  // a point on the whole map shows its plate; on the road, it drives there
+  return (i) => {
+    if (touring) {
+      tourTo(i);
+      tick();
+    } else go(i);
+  };
 }
 
 // ------------------------------------------------------------------ the SVG view
@@ -301,12 +387,14 @@ function svgView({ stage, stops, onPin }) {
   const apply = (c) => {
     const vw = sw / c.s;
     const vh = sh / c.s;
-    svg.setAttribute('viewBox', `${(c.x - c.fx * vw).toFixed(2)} ${(c.y - c.fy * vh).toFixed(2)} ${vw.toFixed(2)} ${vh.toFixed(2)}`);
+    vb = { x: c.x - c.fx * vw, y: c.y - c.fy * vh, w: vw, h: vh };
+    svg.setAttribute('viewBox', `${vb.x.toFixed(2)} ${vb.y.toFixed(2)} ${vw.toFixed(2)} ${vh.toFixed(2)}`);
     svg.classList.toggle('far', c.s < sClose * 0.5);
     // the fog lies over the top of the map (y under 1100), and only from close up
     mist.style.opacity = String(Math.max(0, Math.min(0.85, (1150 - c.y) / 700)) * Math.min(1, c.s / sClose));
   };
 
+  let vb = { x: 0, y: 0, w: W, h: H };
   let target = null;
   let cur = null;
   let carLen = 0;
@@ -353,6 +441,10 @@ function svgView({ stage, stops, onPin }) {
     },
     active(i) {
       pins.forEach((p, k) => p.classList.toggle('on', k === i));
+    },
+    screen(i) {
+      const s = stops[i];
+      return { x: ((s.x - vb.x) / vb.w) * sw, y: ((s.y - vb.y) / vb.h) * sh, visible: true };
     },
     still() {
       svg.classList.add('far');

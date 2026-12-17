@@ -213,6 +213,39 @@ html.rm-3d .rm-svg, html.rm-3d .rm-mist { display: none; }
 .rm-pk3.hid { opacity: 0; }
 @media (prefers-reduced-motion: reduce) { .rm-p3.on .r { animation: none; } }
 
+/* ------------------------------------------------------------- the tour */
+/* on the whole map, a plate tied to one milestone at a time (roadmap.js) */
+.rm-call { position: absolute; inset: 0; z-index: 3; pointer-events: none; opacity: 0; transition: opacity .35s; }
+.rm-call.in { opacity: 1; }
+.rm-call.in.off { opacity: 0; }
+.rm-stem { position: absolute; left: 0; top: 0; width: 2px; height: 1px; margin-left: -1px; background: var(--accent); transform-origin: 0 0; }
+.rm-plate {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(360px, calc(100% - 24px));
+  padding: 16px 18px 14px;
+  background: var(--plate);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  backdrop-filter: blur(18px) saturate(150%);
+  box-shadow: inset 0 0 0 1px var(--hair), inset 3px 0 0 var(--accent), 0 20px 50px var(--drop);
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% 100%, 0 100%, 0 var(--cut));
+  transition: opacity .18s;
+}
+.rm-call.in .rm-plate { pointer-events: auto; }
+.rm-call.swap .rm-plate { opacity: 0; }
+.rm-call[data-stage='next'] .rm-chip, .rm-call[data-stage='start'] .rm-chip, .rm-call[data-stage='end'] .rm-chip { background: var(--accent); color: #0B0B0A; box-shadow: none; }
+.rm-call[data-stage='ideas'] .rm-chip { box-shadow: none; outline: 1px dashed var(--text2); outline-offset: -1px; color: var(--text2); }
+.rm-ctitle { margin: 2px 0 0; font: italic 800 24px/1 var(--display); font-stretch: 78%; text-transform: uppercase; color: var(--text); }
+:lang(ar) .rm-ctitle, :lang(ja) .rm-ctitle, :lang(ko) .rm-ctitle, :lang(zh) .rm-ctitle { font-style: normal; line-height: 1.15; }
+.rm-cbody { margin: 0; color: var(--text2); font-size: 14.5px; line-height: 1.5; }
+.rm-go { align-self: flex-start; margin-top: 2px; padding: 0; border: 0; background: none; color: var(--text); font-weight: 700; font-size: 14px; text-decoration: underline; text-decoration-color: var(--accent-line); text-decoration-thickness: 2px; text-underline-offset: .2em; cursor: pointer; }
+.rm-go:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { .rm-call, .rm-plate { transition: none; } }
+
 /* --------------------------------------------------------------- the list */
 .rm-list { counter-reset: none; }
 .doc-body .rm-list > li { margin-bottom: .9em; }
