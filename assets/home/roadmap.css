@@ -13,10 +13,13 @@
   --rm-topo: rgba(236, 228, 214, .09);
   --rm-topo-ix: rgba(236, 228, 214, .17);
   --rm-hi: #3B372C;
-  --rm-hi3: #6B644E;
-  --rm-line3: #24221C;
+  --rm-hi3: #7C745B;
+  --rm-line3: #46413A;
   --rm-ix3: #8A8068;
   --rm-amb3: .42;
+  --rm-car: #2C2A25;
+  --rm-glass: #0B0B0A;
+  --rm-tyre: #0B0B0A;
   --rm-peak: #6A665E;
   --rm-casing: #050504;
   --rm-road: #1F1E1B;
@@ -36,6 +39,9 @@
   --rm-line3: #CBC2B0;
   --rm-ix3: #A89E8A;
   --rm-amb3: .72;
+  --rm-car: #F8F6F1;
+  --rm-glass: #3A3732;
+  --rm-tyre: #1B1A17;
   --rm-peak: #8C867C;
   --rm-casing: #CFC8BB;
   --rm-road: #FBFAF7;

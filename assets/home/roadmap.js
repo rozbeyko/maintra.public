@@ -49,12 +49,14 @@ async function main() {
   document.documentElement.classList.add('rm-live');
   let view = null;
   if (webgl()) {
+    // the SVG map stays out of sight while the mountains load
+    document.documentElement.classList.add('rm-3d');
     try {
-      const { road3d } = await import('./roadmap3d.js?v=6c25d02a');
+      const { road3d } = await import('./roadmap3d.js?v=27426bfb');
       view = road3d(ctx);
-      document.documentElement.classList.add('rm-3d');
     } catch (e) {
       console.warn('roadmap: no 3D, the map instead', e);
+      document.documentElement.classList.remove('rm-3d');
       view = null;
     }
   }
@@ -110,8 +112,8 @@ function drivePage({ stage, data, stops }, view) {
       return { kind: 'intro', g, f: stops[0].f * g, active: g > 0.6 ? 0 : -1 };
     }
     const i = Math.min(Math.floor(u) - 1, N - 2);
-    // a pause at each milestone, a drive between them
-    const g = ease(clamp01((clamp01(u - 1 - i) - 0.22) / 0.56));
+    // a short pause at each milestone, a steady drive between them
+    const g = ease(clamp01((clamp01(u - 1 - i) - 0.1) / 0.8));
     return { kind: 'road', i, g, lift: Math.sin(Math.PI * g), f: stops[i].f + (stops[i + 1].f - stops[i].f) * g, active: g < 0.5 ? i : i + 1 };
   }
 

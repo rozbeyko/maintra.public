@@ -19,7 +19,7 @@ const ease = (t) => t * t * (3 - 2 * t);
 const clamp01 = (t) => Math.max(0, Math.min(1, t));
 const smoothstep = (a, b, x) => ease(clamp01((x - a) / (b - a)));
 // heights drawn taller than the map's: a stylised range, not a survey
-const RELIEF = 1.7;
+const RELIEF = 1.45;
 
 export function road3d({ stage, data, stops, onPin }) {
   const phone = () => stage.clientWidth < 760;
@@ -43,8 +43,10 @@ export function road3d({ stage, data, stops, onPin }) {
       const dz = z - m.z;
       const d2 = dx * dx + dz * dz;
       if (d2 >= m.R * m.R) continue;
-      const k = 1 - d2 / (m.R * m.R);
-      h += m.A * k * k * (1 + 0.16 * Math.sin(dx * 0.02 + m.ph) * Math.cos(dz * 0.017 + m.ph));
+      // a rounded mountain, not a cone: full height in the middle, easing out to its foot
+      const t = Math.sqrt(d2) / m.R;
+      const k = 1 - t * t * (3 - 2 * t);
+      h += m.A * k * (1 + 0.16 * Math.sin(dx * 0.02 + m.ph) * Math.cos(dz * 0.017 + m.ph));
     }
     return h * RELIEF;
   };
@@ -247,15 +249,77 @@ export function road3d({ stage, data, stops, onPin }) {
   // the milestones: a post with an octagon's section, its label in HTML above it
   const postGeo = new THREE.CylinderGeometry(1.8, 1.8, 40, 8);
   postGeo.translate(0, 20, 0);
+  // by the roadside, so the car can stop at it rather than in it
   const posts = stops.map((s) => {
-    s.p3 = pointAt(s.f);
+    const t = flatTangent(s.f);
+    s.p3 = pointAt(s.f).addScaledVector(new THREE.Vector3(-t.z, 0, t.x), 24);
+    s.p3.y = hAt(s.p3.x, s.p3.z);
     const m = new THREE.Mesh(postGeo, pinMat);
     m.position.copy(s.p3);
     scene.add(m);
     return m;
   });
-  const car = new THREE.Mesh(new THREE.CylinderGeometry(11, 11, 4, 8), onMat);
+  // the car: the Pajero from the app's garage, boxy as it is, drawn like the rest of the page:
+  // a flat body with its edges inked, dark glass, the spare wheel on the back door, a roof
+  // rack, gold headlights. Lit by its own light from the same side as the land.
+  const carBody = new THREE.MeshLambertMaterial();
+  const carGlass = new THREE.MeshLambertMaterial();
+  const carDark = new THREE.MeshLambertMaterial();
+  const carInk = new THREE.LineBasicMaterial();
+  const carTail = new THREE.MeshBasicMaterial();
+  const { car, wheels } = pajero();
   scene.add(car);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x404040, 1.6));
+  const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+  sun.position.set(-450, 750, -500);
+  scene.add(sun);
+  function pajero() {
+    const box = new THREE.Group();
+    const inner = new THREE.Group();
+    // built along +x; turned so the nose faces +z, the way lookAt points an object
+    inner.rotation.y = -Math.PI / 2;
+    box.add(inner);
+    const add = (geo, mat, x = 0, y = 0, z = 0, edges = false) => {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(x, y, z);
+      inner.add(m);
+      if (edges) {
+        const l = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 25), carInk);
+        l.position.copy(m.position);
+        inner.add(l);
+      }
+      return m;
+    };
+    const extrude = (points, depth) => {
+      const g = new THREE.ExtrudeGeometry(new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y))), { depth, bevelEnabled: false });
+      g.translate(0, 0, -depth / 2);
+      return g;
+    };
+    // the side: a square nose, a near-vertical screen, a long flat roof, a straight tail
+    add(extrude([[-15.5, 3.6], [15.2, 3.6], [15.8, 7.2], [14.6, 9.4], [6.2, 10.2], [2.4, 15.6], [-14.4, 15.6], [-15.6, 14.4], [-15.9, 6.2]], 13), carBody, 0, 0, 0, true);
+    add(extrude([[5.6, 10.4], [2.3, 15.0], [-13.8, 15.0], [-14.6, 10.4]], 13.3), carGlass, 0, 0, 0, true);
+    add(new THREE.BoxGeometry(1.2, 1.6, 13.6), carDark, 16, 4.6, 0);
+    add(new THREE.BoxGeometry(1.2, 1.6, 13.6), carDark, -16.2, 4.6, 0);
+    const wheels = [];
+    const wheelGeo = new THREE.CylinderGeometry(3.5, 3.5, 2.6, 16).rotateX(Math.PI / 2);
+    const hubGeo = new THREE.CylinderGeometry(1.4, 1.4, 2.8, 8).rotateX(Math.PI / 2);
+    for (const x of [-9.6, 9.6])
+      for (const z of [-6.4, 6.4]) {
+        const w = add(wheelGeo, carDark, x, 3.5, z);
+        const hub = new THREE.Mesh(hubGeo, carBody);
+        w.add(hub);
+        wheels.push(w);
+      }
+    add(new THREE.CylinderGeometry(3.7, 3.7, 2.2, 16).rotateZ(Math.PI / 2), carDark, -17, 9.6, 0, true);
+    for (const z of [-5.2, 5.2]) add(new THREE.BoxGeometry(16, 0.6, 0.6), carDark, -5.4, 16.3, z);
+    for (const x of [-12, -5.4, 1.2]) add(new THREE.BoxGeometry(0.6, 0.6, 11), carDark, x, 16.3, 0);
+    for (const z of [-4.6, 4.6]) {
+      add(new THREE.BoxGeometry(0.6, 1.4, 2.6), onMat, 15.7, 8.3, z);
+      add(new THREE.BoxGeometry(0.6, 2.2, 1.6), carTail, -15.95, 10, z * 1.2);
+    }
+    box.scale.setScalar(1.5);
+    return { car: box, wheels };
+  }
 
   // ------------------------------------------------------------------ renderer
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -310,6 +374,11 @@ export function road3d({ stage, data, stops, onPin }) {
     lineMat.uniforms.uGold.value.copy(token('--accent'));
     const srgb = (v) => new THREE.Color().setRGB(v.x, v.y, v.z, THREE.SRGBColorSpace);
     pinMat.color.copy(srgb(token('--rm-pin')));
+    carBody.color.copy(srgb(token('--rm-car')));
+    carGlass.color.copy(srgb(token('--rm-glass')));
+    carDark.color.copy(srgb(token('--rm-tyre')));
+    carInk.color.copy(srgb(token('--rm-pin')));
+    carTail.color.copy(srgb(token('--red')));
     onMat.color.copy(srgb(token('--accent')));
     renderer.setClearColor(srgb(ground));
     dirty = true;
@@ -318,28 +387,56 @@ export function road3d({ stage, data, stops, onPin }) {
   new MutationObserver(colour).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
   // ------------------------------------------------------------------ the camera
-  // At a milestone the camera stands behind and above the road, looking up the mountain
-  // (north, turned a little the way the road runs); travelling, it climbs and draws back.
+  // The camera chases the car: behind and above it, looking the way the road runs (averaged,
+  // so a hairpin turns it gently, and leaning up the mountain); travelling, it draws back a
+  // little. It never looks through the land: where a slope would stand between it and the car,
+  // it climbs, or comes round from another side. The whole map is seen from the south, low
+  // enough for the mountains to stand up.
   const up = new THREE.Vector3(0, 1, 0);
+  const north = new THREE.Vector3(0, 0, -1);
+  const heading = (f) => {
+    const v = new THREE.Vector3();
+    for (let k = -4; k <= 2; k++) v.add(flatTangent(f + k * 0.006));
+    return v.setY(0).normalize().lerp(north, 0.3).normalize();
+  };
+  const clear = (pos, look) => {
+    if (pos.y < hAt(pos.x, pos.z) + 40) return false;
+    for (let k = 1; k < 24; k++) {
+      const t = k / 24;
+      const x = pos.x + (look.x - pos.x) * t;
+      const z = pos.z + (look.z - pos.z) * t;
+      if (hAt(x, z) > pos.y + (look.y - pos.y) * t - 8) return false;
+    }
+    return true;
+  };
   const pose = (st) => {
     const ph = phone();
-    const view = { fx: ph ? 0.5 : 0.6, fy: ph ? 0.32 : 0.44 };
+    const view = { fx: ph ? 0.5 : 0.6, fy: ph ? 0.36 : 0.5 };
+    const overLook = new THREE.Vector3(0, 480, -300);
     const over = {
-      look: new THREE.Vector3(0, 380, -150),
-      pos: new THREE.Vector3(0, ph ? 4600 : 3300, ph ? 3900 : 2800),
+      look: overLook,
+      pos: overLook.clone().add(ph ? new THREE.Vector3(500, 2900, 4900) : new THREE.Vector3(600, 2000, 3700)),
       fx: 0.5,
       fy: 0.5,
     };
-    if (st.kind === 'over') return { ...over, f: null, fog: 0.00011 };
+    if (st.kind === 'over') return { ...over, f: null, fog: 0.00009 };
     const at = (f, lift) => {
-      const p = pointAt(f);
-      const fwd = new THREE.Vector3(0, 0, -1).lerp(flatTangent(f), 0.35).normalize();
-      const D = (ph ? 700 : 560) * (1 + 1.3 * lift);
-      const Hh = (ph ? 470 : 340) * (1 + 1.9 * lift);
-      return { look: p.clone().addScaledVector(fwd, 60 + 200 * lift).addScaledVector(up, 20), pos: p.clone().addScaledVector(fwd, -D).addScaledVector(up, Hh) };
+      const base = heading(f);
+      // aimed past the car, up the road, so the slopes ahead are in the frame
+      const car3 = pointAt(f).addScaledVector(up, 12);
+      const look = pointAt(f).addScaledVector(up, 26).addScaledVector(base, ph ? 90 : 130);
+      const D = (ph ? 470 : 420) * (1 + 0.7 * lift);
+      const Hh = (ph ? 230 : 150) * (1 + 1.2 * lift);
+      for (const yaw of [0, 0.45, -0.45, 0.9, -0.9, 1.4, -1.4])
+        for (let k = 0; k < 6; k++) {
+          const dir = base.clone().applyAxisAngle(up, yaw);
+          const pos = look.clone().addScaledVector(dir, -D * (1 - k * 0.07)).addScaledVector(up, Hh * (1 + k * 0.35));
+          if (clear(pos, look) && clear(pos, car3)) return { look: look.clone().addScaledVector(dir, 50 * lift), pos };
+        }
+      return { look, pos: look.clone().addScaledVector(base, -D * 0.5).addScaledVector(up, Hh * 3.5) };
     };
     // fog thickens as the road climbs into the last stage
-    const fogAt = (f) => 0.00022 + 0.00055 * smoothstep(0.8, 1, f);
+    const fogAt = (f) => 0.00026 + 0.0006 * smoothstep(0.8, 1, f);
     if (st.kind === 'intro') {
       const a = at(stops[0].f, 0);
       const g = st.g;
@@ -349,7 +446,7 @@ export function road3d({ stage, data, stops, onPin }) {
         fx: 0.5 + (view.fx - 0.5) * g,
         fy: 0.5 + (view.fy - 0.5) * g,
         f: st.f,
-        fog: 0.00011 + (fogAt(0) - 0.00011) * g,
+        fog: 0.00009 + (fogAt(0) - 0.00009) * g,
       };
     }
     const a = at(st.f, st.lift);
@@ -386,7 +483,7 @@ export function road3d({ stage, data, stops, onPin }) {
       v.copy(s.p3).y += 50;
       const d = cam.distanceTo(v);
       let hidden = false;
-      for (let k = 1; k < 18 && !hidden; k++) {
+      for (let k = 1; k < 18 && !hidden && d < 2600; k++) {
         const t = k / 18;
         const x = cam.x + (v.x - cam.x) * t;
         const y = cam.y + (v.y - cam.y) * t;
@@ -414,7 +511,10 @@ export function road3d({ stage, data, stops, onPin }) {
     for (const m of [terrainMat, casingMat, asphaltMat, lineMat]) m.uniforms.uFogD.value = cur.fog;
     lineMat.uniforms.uDriven.value = carF * LEN;
     const p = pointAt(carF);
-    car.position.set(p.x, p.y + 2.5, p.z);
+    car.position.set(p.x, p.y + 1.2, p.z);
+    // nose along the road, climbing with it
+    car.lookAt(car.position.clone().add(pointAt(carF + 0.002).sub(pointAt(carF - 0.002))));
+    for (const w of wheels) w.rotation.z = (-carF * LEN) / 4;
     car.visible = target.f !== null;
     renderer.render(scene, camera);
     place();
